@@ -97,6 +97,14 @@ export class AuthController {
     return this.authService.selectProductAccess(dto);
   }
 
+  @Post('product-access/meured/enter')
+  enterMeured(@Headers('x-auth-user-id') authUserId?: string) {
+    if (!authUserId) {
+      throw new UnauthorizedException('Token requerido');
+    }
+    return this.authService.enterMeuredFromSession(authUserId);
+  }
+
   @Get('clinic-contexts/me')
   async clinicContextsMe(@Headers('x-auth-user-id') authUserId?: string) {
     if (!authUserId) throw new UnauthorizedException('Token requerido');

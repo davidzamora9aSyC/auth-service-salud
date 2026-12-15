@@ -54,7 +54,7 @@ services:
     env_file:
       - ../clinics-service/.env
     environment:
-      DATABASE_URL: postgresql://meusalud_auth:meusalud_auth@db:5432/meusalud_auth?schema=auth
+      DATABASE_URL: postgresql://meusalud_auth:meusalud_auth@db:5432/meusalud_auth?schema=public
       AUTH_INTERNAL_BASE_URL: http://auth-service:3000/authms
       INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:-dev-internal-employers-token}
       PORT: 3025
@@ -635,6 +635,7 @@ services:
     environment:
       DATABASE_URL: postgresql://meusalud_auth:meusalud_auth@db:5432/meusalud_auth?schema=invoicing
       PORT: 3040
+      FACIL_FACTURA_BASE_URL: https://api.facil-factura.pro
       RABBITMQ_URL: amqp://app:app_pass_123@host.docker.internal:5673/
       S3_ENDPOINT: http://minio:9000
       S3_PUBLIC_ENDPOINT: http://localhost:9000

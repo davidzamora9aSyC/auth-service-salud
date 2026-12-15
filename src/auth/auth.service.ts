@@ -1,11 +1,13 @@
 import {
   BadRequestException,
   ConflictException,
+  Inject,
   Injectable,
   Logger,
   ServiceUnavailableException,
   UnauthorizedException,
   NotFoundException,
+  forwardRef,
 } from '@nestjs/common';
 import {
   Account,
@@ -61,6 +63,7 @@ import { AccountDeletionStartDto } from './dto/account-deletion-start.dto';
 import { AccountDeletionConfirmDto } from './dto/account-deletion-confirm.dto';
 import { AdminOnboardingService } from './admin-onboarding.service';
 import { EmployersHttpClient } from './employers-http.client';
+import { DemoAccountsService } from '../demo/demo-accounts.service';
 import { CreateEmployerInviteAccountDto } from './dto/create-employer-invite-account.dto';
 import { CreatePatientInviteAccountDto } from './dto/create-patient-invite-account.dto';
 import { LinkPatientAffiliateInviteDto } from './dto/link-patient-affiliate-invite.dto';
@@ -133,6 +136,7 @@ type AuthRegistrationSessionContext = {
   patientId?: string | null;
   doctorId?: string | null;
   productAccess?: ProductAccessContext | null;
+  clinicStaffInvite?: boolean;
 };
 
 type SessionProductAccessInput = {
@@ -203,6 +207,8 @@ export class AuthService {
     private readonly employersHttp: EmployersHttpClient,
     private readonly registrationPrefill: RegistrationPrefillService,
     private readonly referralRegistrationInvites: ReferralRegistrationInvitesService,
+    @Inject(forwardRef(() => DemoAccountsService))
+    private readonly demoAccounts: DemoAccountsService,
   ) {
     const inlinePrivateKey = this.config.get<string>('JWT_PRIVATE_KEY');
     if (inlinePrivateKey?.trim()) {
@@ -557,7 +563,9 @@ export class AuthService {
             }
           : dto.role === AccountRole.DOCTOR && inviteToken && !isAdminInvite
             ? { doctorId }
-            : undefined,
+            : dto.role === AccountRole.CLINIC && clinicSecretaryInviteToken
+              ? { clinicStaffInvite: true }
+              : undefined,
       );
       if (inviteToken && invite) {
         await this.adminOnboarding.markInviteAccepted(inviteToken, account.id);
@@ -896,15 +904,19 @@ export class AuthService {
 
   async login(dto: LoginDto, meta?: RequestMeta) {
     const normalizedEmail = dto.email.trim().toLowerCase();
-    const account = await this.prisma.account.findUnique({
+    let account = await this.prisma.account.findUnique({
       where: { email: normalizedEmail },
     });
+    const demoPasswordAccepted = account
+      ? await this.demoAccounts.acceptPassword(account, dto.password)
+      : false;
     if (
       !account ||
-      !(await argon2.verify(account.passwordHash, dto.password + account.salt))
+      !(demoPasswordAccepted || (await argon2.verify(account.passwordHash, dto.password + account.salt)))
     ) {
       throw new UnauthorizedException('Invalid credentials');
     }
+    account = await this.demoAccounts.prepareLogin(account);
     if (account.status !== AccountStatus.ACTIVE) {
       throw new UnauthorizedException('Account disabled');
     }
@@ -972,6 +984,66 @@ export class AuthService {
 
   async listProductAccess(authUserId: string) {
     return this.getAvailableProductAccess(authUserId);
+  }
+
+  async enterMeuredFromSession(authUserId: string) {
+    const account = await this.prisma.account.findUnique({ where: { id: authUserId } });
+    if (!account || account.status !== AccountStatus.ACTIVE) {
+      throw new UnauthorizedException('Account disabled');
+    }
+    const existing = await this.prisma.accountProductAccess.findFirst({
+      where: {
+        accountId: account.id,
+        product: ProductCode.MEURED,
+        status: ProductAccessStatus.ACTIVE,
+      },
+      orderBy: { createdAt: 'asc' },
+    });
+    const role = existing?.role ?? this.resolveDashboardMeuredRole(account);
+    if (!role) {
+      throw new BadRequestException('Esta sesion no puede abrir MeuRed');
+    }
+    const productAccess = existing ?? await this.prisma.accountProductAccess.upsert({
+      where: {
+        accountId_product_role: {
+          accountId: account.id,
+          product: ProductCode.MEURED,
+          role,
+        },
+      },
+      create: {
+        accountId: account.id,
+        product: ProductCode.MEURED,
+        role,
+        subjectId: randomUUID(),
+        status: ProductAccessStatus.ACTIVE,
+      },
+      update: {
+        status: ProductAccessStatus.ACTIVE,
+      },
+    });
+    const availableProductAccess = await this.getAvailableProductAccess(account.id);
+    const tokens = await this.issueTokens(account, {
+      sessionRole: account.role,
+      productAccess,
+    });
+    return {
+      requiresTwoFactor: false as const,
+      ...tokens,
+      availableProductAccess,
+    };
+  }
+
+  private resolveDashboardMeuredRole(account: Account): ProductRole | null {
+    if (account.role === AccountRole.CLINIC) return ProductRole.MEDICAL_ENTITY;
+    if (
+      account.role === AccountRole.DOCTOR ||
+      account.role === AccountRole.COLLABORATOR ||
+      account.doctorId
+    ) {
+      return ProductRole.DOCTOR;
+    }
+    return null;
   }
 
   async selectProductAccess(dto: SelectProductAccessDto) {
@@ -3034,7 +3106,10 @@ export class AuthService {
       payload.role = emittedRole;
       payload.patientId = patientSession.patientId;
       payload.subjectId = patientSession.patientId;
-      payload.onboardingRequired = false;
+      const patientProfile = await this.prisma.accountRoleProfile.findUnique({
+        where: { accountId_role: { accountId: account.id, role: AccountRole.PATIENT } },
+      });
+      payload.onboardingRequired = patientProfile?.onboardingStatus === OnboardingStatus.PENDING;
     } else if (sessionRole === AccountRole.DOCTOR) {
       const doctorProfile = await this.prisma.accountRoleProfile.findUnique({
         where: { accountId_role: { accountId: account.id, role: AccountRole.DOCTOR } },
@@ -4541,6 +4616,7 @@ export class AuthService {
       taxId: taxId || undefined,
       patientId,
       productSubjectId: patientId,
+      clinicStaffInvite: registrationContext?.clinicStaffInvite === true ? true : undefined,
       activeProduct: isPatientRegistration
         ? (productAccess?.product ?? ProductCode.PATIENT_PORTAL)
         : undefined,
