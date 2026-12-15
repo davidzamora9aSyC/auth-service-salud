@@ -1,0 +1,4 @@
+services:
+  clinics-service:
+    environment:
+      DATABASE_URL: postgresql://meusalud_auth:meusalud_auth@db:5432/meusalud_auth?schema=public

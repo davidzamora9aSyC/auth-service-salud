@@ -24,6 +24,7 @@ import { EmployersHttpClient } from './employers-http.client';
 import { RegistrationPrefillService } from './registration-prefill.service';
 import { AccountLinkCleanupService } from './account-link-cleanup.service';
 import { ClinicDoctorIdentitiesService } from './clinic-doctor-identities.service';
+import { DemoAccountsService } from '../demo/demo-accounts.service';
 
 @Module({
   imports: [PrismaModule, NotificationsModule],
@@ -39,6 +40,7 @@ import { ClinicDoctorIdentitiesService } from './clinic-doctor-identities.servic
   ],
   providers: [
     AuthService,
+    DemoAccountsService,
     ClinicDoctorIdentitiesService,
     RabbitmqService,
     AccountLinkCleanupService,
