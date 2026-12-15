@@ -312,6 +312,7 @@ export class DemoAccountsService implements OnModuleInit {
     });
     await this.postJson(this.clinicsUrl('/clinics/internal/demo/staff'), {
       authUserId: account.id,
+      email: account.email,
       ownerEmail: spec.hostEmail,
       role: spec.role === 'CLINIC_SECRETARY' ? 'SECRETARY' : 'ADMIN',
     }, { 'x-role': 'SYSTEM' });
