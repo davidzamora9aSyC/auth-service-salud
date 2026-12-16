@@ -70,6 +70,7 @@ import { RegisterMeuredDto } from './dto/register-meured.dto';
 import { SelectProductAccessDto } from './dto/select-product-access.dto';
 import { RegistrationPrefillService } from './registration-prefill.service';
 import { ReferralRegistrationInvitesService } from './referral-registration-invites.service';
+import { assertSignupPassword } from './signup-password';
 
 type PatientAdminKpis = {
   accountId: string;
@@ -393,6 +394,7 @@ export class AuthService {
         clinicSecretaryInviteToken,
       );
     }
+    assertSignupPassword(dto.password, normalizedEmail);
     const existingPhone = await this.prisma.account.findUnique({
       where: { phoneNumber: normalizedPhone },
     });
@@ -1124,6 +1126,8 @@ export class AuthService {
           'La cuenta ya tiene una relacion de colaborador activa',
         );
       }
+    } else {
+      assertSignupPassword(dto.password, normalizedEmail);
     }
 
     const account = await this.prisma.$transaction(async (tx) => {
@@ -1276,6 +1280,7 @@ export class AuthService {
       return { accountId: account.id, email: account.email, created: false };
     }
 
+    assertSignupPassword(dto.password, normalizedEmail);
     if (normalizedPhone) {
       const existingPhone = await this.prisma.account.findUnique({
         where: { phoneNumber: normalizedPhone },
@@ -1349,6 +1354,7 @@ export class AuthService {
         });
       }
 
+      assertSignupPassword(dto.password, normalizedEmail);
       if (normalizedPhone) {
         const existingPhone = await tx.account.findUnique({
           where: { phoneNumber: normalizedPhone },
