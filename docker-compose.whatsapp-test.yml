@@ -1,0 +1,189 @@
+# Usar siempre junto a docker-compose.yml con -p meudoc-wa-test y servicios explícitos.
+services:
+  wa-test-users:
+    image: node:20-alpine
+    working_dir: /app
+    environment:
+      DATABASE_URL: postgresql://wa_test:synthetic@wa-test-db:5432/whatsapp_test?schema=users
+      NODE_ENV: test
+    volumes:
+      - ../users-service/src:/app/src:ro
+      - ../users-service/scripts:/app/scripts:ro
+      - ../users-service/tsconfig.scripts.json:/app/tsconfig.scripts.json:ro
+      - ../users-service/test:/app/test:ro
+      - ../users-service/prisma:/app/prisma:ro
+      - ../users-service/package.json:/app/package.json:ro
+      - ../users-service/package-lock.json:/app/package-lock.json:ro
+      - ../users-service/tsconfig.json:/app/tsconfig.json:ro
+      - ../users-service/tsconfig.build.json:/app/tsconfig.build.json:ro
+      - wa-users-deps:/app/node_modules
+    networks: [wa-test]
+  wa-test-clinics:
+    image: node:20-alpine
+    working_dir: /app
+    environment:
+      DATABASE_URL: postgresql://wa_test:synthetic@wa-test-db:5432/whatsapp_test?schema=clinics
+      NODE_ENV: test
+    volumes:
+      - ../clinics-service/src:/app/src:ro
+      - ../clinics-service/test:/app/test:ro
+      - ../clinics-service/prisma:/app/prisma:ro
+      - ../clinics-service/package.json:/app/package.json:ro
+      - ../clinics-service/package-lock.json:/app/package-lock.json:ro
+      - ../clinics-service/tsconfig.json:/app/tsconfig.json:ro
+      - ../clinics-service/tsconfig.build.json:/app/tsconfig.build.json:ro
+      - wa-clinics-deps:/app/node_modules
+    networks: [wa-test]
+  wa-test-appointments:
+    image: node:20-alpine
+    working_dir: /app
+    environment:
+      DATABASE_URL: postgresql://wa_test:synthetic@wa-test-db:5432/whatsapp_test?schema=appointments
+      AI_TEST_DATABASE_URL: postgresql://wa_test:synthetic@wa-test-db:5432/whatsapp_test?schema=ai
+      NODE_ENV: test
+      WA_GATEWAY_TOKEN: synthetic-wa-gateway
+      RABBITMQ_URL: amqp://wa_test:synthetic@wa-test-broker:5672/
+    volumes:
+      - ../appointments-service/src:/app/src:ro
+      - ../ai-assistant-service/src:/app-wa-ai/src:ro
+      - wa-ai-deps:/app-wa-ai/node_modules
+      - ../appointments-service/test:/app/test:ro
+      - ../appointments-service/prisma:/app/prisma:ro
+      - ../appointments-service/package.json:/app/package.json:ro
+      - ../appointments-service/package-lock.json:/app/package-lock.json:ro
+      - ../appointments-service/tsconfig.json:/app/tsconfig.json:ro
+      - ../appointments-service/tsconfig.build.json:/app/tsconfig.build.json:ro
+      - wa-appointments-deps:/app/node_modules
+    networks: [wa-test]
+  wa-test-analytics:
+    image: node:20-alpine
+    working_dir: /app
+    environment:
+      DATABASE_URL: postgresql://wa_test:synthetic@wa-test-db:5432/whatsapp_test?schema=analytics
+      NODE_ENV: test
+      RABBITMQ_URL: amqp://wa_test:synthetic@wa-test-broker:5672/
+    volumes:
+      - ../analytics-service/src:/app/src:ro
+      - ../analytics-service/test:/app/test:ro
+      - ../analytics-service/prisma:/app/prisma:ro
+      - ../analytics-service/package.json:/app/package.json:ro
+      - ../analytics-service/package-lock.json:/app/package-lock.json:ro
+      - ../analytics-service/tsconfig.json:/app/tsconfig.json:ro
+      - ../analytics-service/tsconfig.build.json:/app/tsconfig.build.json:ro
+      - wa-analytics-deps:/app/node_modules
+    networks: [wa-test]
+  wa-test-availability:
+    image: node:20-alpine
+    working_dir: /app
+    environment:
+      DATABASE_URL: postgresql://wa_test:synthetic@wa-test-db:5432/whatsapp_test?schema=availability
+      NODE_ENV: test
+      INTERNAL_SERVICE_TOKEN: synthetic-internal
+    volumes:
+      - ../availability-service/src:/app/src:ro
+      - ../availability-service/test:/app/test:ro
+      - ../availability-service/prisma:/app/prisma:ro
+      - ../availability-service/package.json:/app/package.json:ro
+      - ../availability-service/package-lock.json:/app/package-lock.json:ro
+      - ../availability-service/tsconfig.json:/app/tsconfig.json:ro
+      - ../availability-service/tsconfig.build.json:/app/tsconfig.build.json:ro
+      - wa-availability-deps:/app/node_modules
+    networks: [wa-test]
+  wa-test-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: wa_test
+      POSTGRES_PASSWORD: synthetic
+      POSTGRES_DB: whatsapp_test
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U wa_test -d whatsapp_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    networks: [wa-test]
+  wa-test-ai:
+    image: node:20-alpine
+    working_dir: /app
+    environment:
+      DATABASE_URL: postgresql://wa_test:synthetic@wa-test-db:5432/whatsapp_test?schema=ai
+      WA_GATEWAY_TOKEN: synthetic-wa-gateway
+      RABBITMQ_URL: amqp://wa_test:synthetic@wa-test-broker:5672/
+      NODE_ENV: test
+    depends_on:
+      wa-test-db:
+        condition: service_healthy
+    volumes:
+      - ../ai-assistant-service/src:/app/src:ro
+      - ../ai-assistant-service/test:/app/test:ro
+      - ../ai-assistant-service/prisma:/app/prisma:ro
+      - ../ai-assistant-service/package.json:/app/package.json:ro
+      - ../ai-assistant-service/package-lock.json:/app/package-lock.json:ro
+      - ../ai-assistant-service/tsconfig.json:/app/tsconfig.json:ro
+      - ../ai-assistant-service/tsconfig.build.json:/app/tsconfig.build.json:ro
+      - wa-ai-deps:/app/node_modules
+    networks: [wa-test]
+  wa-test-broker:
+    image: rabbitmq:3.13-management
+    environment:
+      RABBITMQ_DEFAULT_USER: wa_test
+      RABBITMQ_DEFAULT_PASS: synthetic
+    networks: [wa-test]
+    tmpfs:
+      - /var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+  wa-test-communication:
+    image: node:20-alpine
+    working_dir: /app
+    command: ["node", "-r", "ts-node/register/transpile-only", "scripts/wa-webhook-server.js"]
+    environment:
+      META_WHATSAPP_APP_SECRET: synthetic-signature
+      DATABASE_URL: postgresql://wa_test:synthetic@wa-test-db:5432/whatsapp_test?schema=notification
+      NODE_ENV: test
+      RABBITMQ_URL: amqp://wa_test:synthetic@wa-test-broker:5672/
+    volumes:
+      - ../communication-service/src:/app/src:ro
+      - ../communication-service/test:/app/test:ro
+      - ../communication-service/scripts/wa-webhook-server.js:/app/scripts/wa-webhook-server.js:ro
+      - ../communication-service/prisma:/app/prisma:ro
+      - ../communication-service/package.json:/app/package.json:ro
+      - ../communication-service/package-lock.json:/app/package-lock.json:ro
+      - ../communication-service/tsconfig.json:/app/tsconfig.json:ro
+      - ../communication-service/tsconfig.build.json:/app/tsconfig.build.json:ro
+      - wa-communication-deps:/app/node_modules
+    networks: [wa-test]
+  wa-test-gateway:
+    image: node:20-alpine
+    working_dir: /app
+    command: ["node", "-r", "ts-node/register/transpile-only", "src/main.ts"]
+    environment:
+      COMMUNICATION_BASE_URL: http://wa-test-communication:3006
+      AI_BASE_URL: http://wa-test-ai:3030
+      APPOINTMENTS_BASE_URL: http://wa-test-appointments:3010
+      JWT_JWKS_URL: http://wa-test-gateway:3020/unused-test-jwks
+      WA_GATEWAY_TOKEN: synthetic-wa-gateway
+      NODE_ENV: test
+    volumes:
+      - ../meusaludgateway/src:/app/src:ro
+      - ../meusaludgateway/test:/app/test:ro
+      - ../meusaludgateway/package.json:/app/package.json:ro
+      - ../meusaludgateway/package-lock.json:/app/package-lock.json:ro
+      - ../meusaludgateway/tsconfig.json:/app/tsconfig.json:ro
+      - wa-gateway-deps:/app/node_modules
+    networks: [wa-test]
+networks:
+  wa-test:
+volumes:
+  wa-users-deps:
+  wa-clinics-deps:
+  wa-appointments-deps:
+  wa-ai-deps:
+  wa-gateway-deps:
+  wa-communication-deps:
+  wa-analytics-deps:
+  wa-availability-deps:
