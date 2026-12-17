@@ -1,5 +1,5 @@
 ﻿import { HttpService } from '@nestjs/axios';
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { firstValueFrom } from 'rxjs';
 
@@ -28,6 +28,33 @@ export class NotificationsService {
     private readonly http: HttpService,
     private readonly config: ConfigService,
   ) {}
+
+  async sendCollaboratorInviteEmail(input: { email: string; inviteId: string; token: string }) {
+    const baseUrl = this.config.get<string>('NOTIFICATIONS_SERVICE_URL')
+      ?? 'http://communication-service:3006/communicationms';
+    const portalUrl = this.config.get<string>('DOCTOR_PORTAL_URL') || 'https://meudoc.co';
+    const inviteUrl = new URL('/register/collaborator', portalUrl);
+    inviteUrl.hash = new URLSearchParams({ token: input.token }).toString();
+    const intro = 'Te invitaron a formar parte del equipo de un profesional en MeuDoc.';
+    const instructions = 'Abre el enlace y usa el mismo correo al que te llegó la invitación.';
+    const payload: EmailPayload = {
+      to: input.email,
+      templateKey: 'COLLABORATOR_INVITE_EMAIL',
+      subject: 'Te invitaron a colaborar en MeuDoc',
+      text: `${intro}\n\n${instructions}\n\n${inviteUrl}`,
+      html: `<p>${intro}</p><p>${instructions}</p><p><a href="${this.escapeHtml(inviteUrl.href)}">Aceptar invitación</a></p>`,
+      metadata: { collaboratorInviteId: input.inviteId },
+    };
+
+    try {
+      await firstValueFrom(this.http.post(`${baseUrl.replace(/\/$/, '')}/email/messages`, payload, {
+        timeout: Math.min(this.config.get<number>('NOTIFICATIONS_TIMEOUT_MS') || 5000, 15_000),
+      }));
+    } catch {
+      this.logger.warn(`Envío de invitación sin confirmar (id=${input.inviteId})`);
+      throw new ServiceUnavailableException('No se pudo confirmar el envío de la invitación');
+    }
+  }
 
   async sendRegistrationWhatsapp(input: { phoneNumber: string; email: string }) {
     const baseUrl =

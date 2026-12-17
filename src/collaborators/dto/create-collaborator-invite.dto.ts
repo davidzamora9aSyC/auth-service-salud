@@ -1,10 +1,6 @@
-import { IsArray, IsEmail, IsInt, IsOptional, IsString, IsUUID, Min } from 'class-validator';
+import { ArrayUnique, IsArray, IsEmail, IsInt, IsOptional, IsString, Min } from 'class-validator';
 
 export class CreateCollaboratorInviteDto {
-  @IsOptional()
-  @IsUUID()
-  doctorId?: string;
-
   @IsEmail()
   email!: string;
 
@@ -18,12 +14,9 @@ export class CreateCollaboratorInviteDto {
 
   @IsOptional()
   @IsArray()
+  @ArrayUnique()
   @IsString({ each: true })
   agendaIds?: string[];
-
-  @IsOptional()
-  @IsString()
-  inviterAccountId?: string;
 
   @IsOptional()
   @IsInt()

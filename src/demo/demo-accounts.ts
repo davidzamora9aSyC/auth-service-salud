@@ -9,7 +9,8 @@ export type DemoAccountRole =
   | 'CLINIC_ADMIN'
   | 'CLINIC_SECRETARY'
   | 'EMPLOYER_BILLING'
-  | 'COLLABORATOR';
+  | 'COLLABORATOR'
+  | 'ADMIN';
 
 export type DemoAccountSpec = {
   email: string;
@@ -144,6 +145,15 @@ export const DEMO_ACCOUNTS: DemoAccountSpec[] = [
     firstName: 'Pablo',
     lastName: 'Demo',
     hostEmail: 'doctor.activo@demo.meudoc.co',
+  },
+  {
+    email: 'superadmin@demo.meudoc.co',
+    password: DEMO_PASSWORD,
+    phoneNumber: '+573001110013',
+    role: 'ADMIN',
+    mode: 'READY',
+    firstName: 'Super',
+    lastName: 'Admin',
   },
 ];
 

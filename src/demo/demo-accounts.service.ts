@@ -160,16 +160,19 @@ export class DemoAccountsService implements OnModuleInit {
     return spec.role === 'CLINIC_ADMIN'
       || spec.role === 'CLINIC_SECRETARY'
       || spec.role === 'EMPLOYER_BILLING'
-      || spec.role === 'COLLABORATOR';
+      || spec.role === 'COLLABORATOR'
+      || spec.role === 'ADMIN';
   }
 
   private async createLinkedAccount(spec: DemoAccountSpec) {
     const salt = randomBytes(24).toString('hex');
-    const role = spec.role === 'CLINIC_ADMIN' || spec.role === 'CLINIC_SECRETARY'
-      ? AccountRole.CLINIC
-      : spec.role === 'COLLABORATOR'
-        ? AccountRole.COLLABORATOR
-        : AccountRole.MEMBER;
+    const role = spec.role === 'ADMIN'
+      ? AccountRole.ADMIN
+      : spec.role === 'CLINIC_ADMIN' || spec.role === 'CLINIC_SECRETARY'
+        ? AccountRole.CLINIC
+        : spec.role === 'COLLABORATOR'
+          ? AccountRole.COLLABORATOR
+          : AccountRole.MEMBER;
     return this.prisma.account.create({
       data: {
         email: spec.email,
@@ -190,11 +193,25 @@ export class DemoAccountsService implements OnModuleInit {
       });
       return;
     }
-    if (spec.role === 'COLLABORATOR') {
+    if (spec.role === 'COLLABORATOR' || spec.role === 'ADMIN') {
       await this.prisma.account.update({
         where: { id: accountId },
-        data: { onboardingStatus: OnboardingStatus.COMPLETE },
+        data: {
+          role: spec.role === 'ADMIN' ? AccountRole.ADMIN : undefined,
+          onboardingStatus: OnboardingStatus.COMPLETE,
+        },
       });
+      if (spec.role === 'ADMIN') {
+        await this.prisma.accountRoleProfile.upsert({
+          where: { accountId_role: { accountId, role: AccountRole.ADMIN } },
+          create: {
+            accountId,
+            role: AccountRole.ADMIN,
+            onboardingStatus: OnboardingStatus.COMPLETE,
+          },
+          update: { onboardingStatus: OnboardingStatus.COMPLETE },
+        });
+      }
       return;
     }
     const role = spec.role === 'CLINIC_ADMIN' || spec.role === 'CLINIC_SECRETARY'
@@ -281,7 +298,30 @@ export class DemoAccountsService implements OnModuleInit {
     }
     if (spec.role === 'COLLABORATOR') {
       await this.syncCollaborator(account, spec);
+      return;
     }
+    if (spec.role === 'ADMIN') {
+      await this.syncPlatformAdmin(account);
+    }
+  }
+
+  private async syncPlatformAdmin(account: Account) {
+    await this.prisma.accountProductAccess.upsert({
+      where: {
+        accountId_product_role: {
+          accountId: account.id,
+          product: ProductCode.MEUDOC_ADMIN,
+          role: ProductRole.ADMIN,
+        },
+      },
+      create: {
+        accountId: account.id,
+        product: ProductCode.MEUDOC_ADMIN,
+        role: ProductRole.ADMIN,
+        status: ProductAccessStatus.ACTIVE,
+      },
+      update: { status: ProductAccessStatus.ACTIVE },
+    });
   }
 
   private async syncClinicStaff(account: Account, spec: DemoAccountSpec) {
@@ -312,6 +352,7 @@ export class DemoAccountsService implements OnModuleInit {
     });
     await this.postJson(this.clinicsUrl('/clinics/internal/demo/staff'), {
       authUserId: account.id,
+      email: account.email,
       ownerEmail: spec.hostEmail,
       role: spec.role === 'CLINIC_SECRETARY' ? 'SECRETARY' : 'ADMIN',
     }, { 'x-role': 'SYSTEM' });

@@ -92,6 +92,13 @@ enum InviteStatus {
   EXPIRED
 }
 
+enum CollaboratorInviteDeliveryStatus {
+  NOT_SENT
+  SENDING
+  SENT
+  UNCONFIRMED
+}
+
 enum TrialDurationUnit {
   DAY
   MONTH
@@ -391,6 +398,8 @@ model CollaboratorInvite {
   tokenHash        String       @unique
   expiresAt        DateTime
   status           InviteStatus @default(PENDING)
+  deliveryStatus   CollaboratorInviteDeliveryStatus @default(NOT_SENT)
+  lastDeliveryAttemptAt DateTime?
   inviterAccountId String?
   createdAt        DateTime     @default(now())
   updatedAt        DateTime     @updatedAt
@@ -400,6 +409,7 @@ model CollaboratorInvite {
 
   @@index([doctorId])
   @@index([email])
+  @@index([doctorId, email, status])
 }
 
 model CollaboratorInvitePermission {
