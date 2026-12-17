@@ -259,6 +259,16 @@ export class DemoAccountsService implements OnModuleInit {
           `Plan demo de ${spec.email} pendiente: ${error instanceof Error ? error.message : error}`,
         );
       });
+      if (spec.mode === 'READY') {
+        await this.postJson(this.usersUrl('/patients/internal/demo/roster'), {
+          doctorId: account.doctorId,
+          recordedByAuthUserId: account.id,
+        }, { 'x-role': 'SYSTEM' }).catch((error) => {
+          this.logger.warn(
+            `Pacientes demo de ${spec.email} pendientes: ${error instanceof Error ? error.message : error}`,
+          );
+        });
+      }
       return;
     }
     if (spec.role === 'CLINIC') {
