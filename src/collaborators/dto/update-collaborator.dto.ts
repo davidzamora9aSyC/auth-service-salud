@@ -1,5 +1,5 @@
 import { CollaboratorStatus } from '@prisma/client';
-import { IsArray, IsEnum, IsOptional, IsString } from 'class-validator';
+import { ArrayUnique, IsArray, IsEnum, IsOptional, IsString } from 'class-validator';
 
 export class UpdateCollaboratorDto {
   @IsOptional()
@@ -9,6 +9,7 @@ export class UpdateCollaboratorDto {
 
   @IsOptional()
   @IsArray()
+  @ArrayUnique()
   @IsString({ each: true })
   agendaIds?: string[];
 

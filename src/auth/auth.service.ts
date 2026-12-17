@@ -33,6 +33,7 @@ import { createHash, createPublicKey, randomBytes, randomInt, randomUUID } from 
 import * as argon2 from 'argon2';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma/prisma.service';
+import { lockCollaboratorInviteRecipient } from '../collaborators/lock-collaborator-invite';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
 import { RegisterCollaboratorDto } from './dto/register-collaborator.dto';
@@ -69,6 +70,7 @@ import { RegisterMeuredDto } from './dto/register-meured.dto';
 import { SelectProductAccessDto } from './dto/select-product-access.dto';
 import { RegistrationPrefillService } from './registration-prefill.service';
 import { ReferralRegistrationInvitesService } from './referral-registration-invites.service';
+import { assertSignupPassword } from './signup-password';
 
 type PatientAdminKpis = {
   accountId: string;
@@ -392,6 +394,7 @@ export class AuthService {
         clinicSecretaryInviteToken,
       );
     }
+    assertSignupPassword(dto.password, normalizedEmail);
     const existingPhone = await this.prisma.account.findUnique({
       where: { phoneNumber: normalizedPhone },
     });
@@ -1056,6 +1059,11 @@ export class AuthService {
 
   async registerCollaborator(dto: RegisterCollaboratorDto) {
     const normalizedEmail = dto.email.trim().toLowerCase();
+    const firstName = dto.firstName.trim();
+    const lastName = dto.lastName.trim();
+    if (!firstName || !lastName) {
+      throw new BadRequestException('El nombre y los apellidos son obligatorios');
+    }
     const normalizedPhone = dto.phoneNumber
       ? this.normalizePhoneNumber(dto.phoneNumber)
       : null;
@@ -1070,9 +1078,9 @@ export class AuthService {
     if (!invite || invite.status !== InviteStatus.PENDING) {
       throw new BadRequestException('Invitacion invalida');
     }
-    if (invite.expiresAt < new Date()) {
-      await this.prisma.collaboratorInvite.update({
-        where: { id: invite.id },
+    if (invite.expiresAt <= new Date()) {
+      await this.prisma.collaboratorInvite.updateMany({
+        where: { id: invite.id, tokenHash, status: InviteStatus.PENDING },
         data: { status: InviteStatus.EXPIRED },
       });
       throw new BadRequestException('Invitacion expirada');
@@ -1118,9 +1126,20 @@ export class AuthService {
           'La cuenta ya tiene una relacion de colaborador activa',
         );
       }
+    } else {
+      assertSignupPassword(dto.password, normalizedEmail);
     }
 
     const account = await this.prisma.$transaction(async (tx) => {
+      await lockCollaboratorInviteRecipient(tx, invite.doctorId, invite.email);
+      const claimed = await tx.collaboratorInvite.updateMany({
+        where: { id: invite.id, tokenHash, status: InviteStatus.PENDING, expiresAt: { gt: new Date() } },
+        data: { status: InviteStatus.ACCEPTED },
+      });
+      if (!claimed.count) {
+        throw new ConflictException('La invitación ya no está disponible. Usa el enlace más reciente.');
+      }
+
       const accountRecord = existing
         ? await tx.account.update({
             where: { id: existing.id },
@@ -1149,8 +1168,8 @@ export class AuthService {
         data: {
           accountId: accountRecord.id,
           doctorId: invite.doctorId,
-          firstName: dto.firstName,
-          lastName: dto.lastName,
+          firstName,
+          lastName,
         },
       });
       const permissionIds = invite.permissions.map(
@@ -1173,11 +1192,10 @@ export class AuthService {
           })),
         });
       }
-      await tx.collaboratorInvite.update({
-        where: { id: invite.id },
-        data: { status: InviteStatus.ACCEPTED },
+      await tx.collaboratorInvite.updateMany({
+        where: { doctorId: invite.doctorId, email: invite.email, status: InviteStatus.PENDING },
+        data: { status: InviteStatus.REVOKED },
       });
-
       if (existingHasPatientRole) {
         await tx.accountRoleProfile.upsert({
           where: {
@@ -1262,6 +1280,7 @@ export class AuthService {
       return { accountId: account.id, email: account.email, created: false };
     }
 
+    assertSignupPassword(dto.password, normalizedEmail);
     if (normalizedPhone) {
       const existingPhone = await this.prisma.account.findUnique({
         where: { phoneNumber: normalizedPhone },
@@ -1335,6 +1354,7 @@ export class AuthService {
         });
       }
 
+      assertSignupPassword(dto.password, normalizedEmail);
       if (normalizedPhone) {
         const existingPhone = await tx.account.findUnique({
           where: { phoneNumber: normalizedPhone },
