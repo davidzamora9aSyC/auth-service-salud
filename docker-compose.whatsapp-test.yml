@@ -104,7 +104,9 @@ services:
       retries: 30
     networks: [wa-test]
   wa-test-ai:
-    image: node:20-alpine
+    build:
+      context: ../ai-assistant-service
+      target: audio
     working_dir: /app
     environment:
       DATABASE_URL: postgresql://wa_test:synthetic@wa-test-db:5432/whatsapp_test?schema=ai
@@ -176,9 +178,48 @@ services:
       - ../meusaludgateway/tsconfig.json:/app/tsconfig.json:ro
       - wa-gateway-deps:/app/node_modules
     networks: [wa-test]
+  wa-test-subscriptions:
+    image: node:20-alpine
+    working_dir: /app
+    environment:
+      DATABASE_URL: postgresql://wa_test:synthetic@wa-test-db:5432/whatsapp_test?schema=subscriptions
+      NODE_ENV: test
+    volumes:
+      - ../subscriptions-service/src:/app/src:ro
+      - ../subscriptions-service/prisma:/app/prisma:ro
+      - ../subscriptions-service/package.json:/app/package.json:ro
+      - ../subscriptions-service/package-lock.json:/app/package-lock.json:ro
+      - ../subscriptions-service/tsconfig.json:/app/tsconfig.json:ro
+      - ../subscriptions-service/tsconfig.build.json:/app/tsconfig.build.json:ro
+      - ../subscriptions-service/test:/app/test:ro
+      - luna-subscriptions-node:/app/node_modules
+      - luna-subscriptions-dist:/app/dist
+      - luna-payments-node:/pay/node_modules
+      - luna-payments-dist:/pay/dist
+    networks: [wa-test]
+  wa-test-payments:
+    image: node:20-alpine
+    working_dir: /app
+    environment:
+      DATABASE_URL: postgresql://wa_test:synthetic@wa-test-db:5432/whatsapp_test?schema=payments
+      NODE_ENV: test
+    volumes:
+      - ../payments-service/src:/app/src:ro
+      - ../payments-service/prisma:/app/prisma:ro
+      - ../payments-service/package.json:/app/package.json:ro
+      - ../payments-service/package-lock.json:/app/package-lock.json:ro
+      - ../payments-service/tsconfig.json:/app/tsconfig.json:ro
+      - ../payments-service/tsconfig.build.json:/app/tsconfig.build.json:ro
+      - luna-payments-node:/app/node_modules
+      - luna-payments-dist:/app/dist
+    networks: [wa-test]
 networks:
   wa-test:
 volumes:
+  luna-subscriptions-node:
+  luna-payments-node:
+  luna-subscriptions-dist:
+  luna-payments-dist:
   wa-users-deps:
   wa-clinics-deps:
   wa-appointments-deps:

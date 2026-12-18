@@ -599,6 +599,8 @@ services:
     env_file:
       - ../subscriptions-service/.env
     environment:
+      AUTH_BASE_URL: http://auth-service:3000/authms
+      AUTH_INTERNAL_API_KEY: ${AUTH_INTERNAL_API_KEY}
       DATABASE_URL: postgresql://meusalud_auth:meusalud_auth@db:5432/meusalud_auth?schema=subscriptions
       RABBITMQ_URL: amqp://app:app_pass_123@host.docker.internal:5673/
       RABBITMQ_EXCHANGE_PAYMENTS: payments.events
