@@ -23,7 +23,9 @@ export type DemoAccountSpec = {
   companyName?: string;
   taxId?: string;
   documentNumber?: string;
+  specialty?: string;
   hostEmail?: string;
+  staffRole?: 'SECRETARY' | 'ADMIN';
 };
 
 export const DEMO_ACCOUNTS: DemoAccountSpec[] = [
@@ -64,6 +66,17 @@ export const DEMO_ACCOUNTS: DemoAccountSpec[] = [
     firstName: 'Ana',
     lastName: 'Demo',
     documentNumber: '9000000014',
+  },
+  {
+    email: 'odontologo.activo@demo.meudoc.co',
+    password: DEMO_PASSWORD,
+    phoneNumber: '+573001110014',
+    role: 'DOCTOR',
+    mode: 'READY',
+    firstName: 'Valeria',
+    lastName: 'Demo',
+    documentNumber: '9000000015',
+    specialty: 'Odontología',
   },
   {
     email: 'clinica.nuevo@demo.meudoc.co',
@@ -145,6 +158,18 @@ export const DEMO_ACCOUNTS: DemoAccountSpec[] = [
     firstName: 'Pablo',
     lastName: 'Demo',
     hostEmail: 'doctor.activo@demo.meudoc.co',
+    staffRole: 'ADMIN',
+  },
+  {
+    email: 'secretaria.demo@demo.meudoc.co',
+    password: DEMO_PASSWORD,
+    phoneNumber: '+573001110015',
+    role: 'COLLABORATOR',
+    mode: 'READY',
+    firstName: 'Sofia',
+    lastName: 'Secretaria',
+    hostEmail: 'doctor.activo@demo.meudoc.co',
+    staffRole: 'SECRETARY',
   },
   {
     email: 'superadmin@demo.meudoc.co',

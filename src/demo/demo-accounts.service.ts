@@ -1,11 +1,13 @@
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { Inject, Injectable, Logger, OnModuleInit, forwardRef } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
   Account,
   AccountRole,
   AccountStatus,
+  CollaboratorInviteDeliveryStatus,
   CollaboratorStatus,
+  InviteStatus,
   OnboardingStatus,
   ProductAccessStatus,
   ProductCode,
@@ -26,6 +28,13 @@ const COLLABORATOR_PERMISSION_KEYS = [
   'settings.manage',
   'payments.list.read',
   'services.manage',
+];
+
+const SECRETARY_PERMISSION_KEYS = [
+  'patients.read',
+  'patient_messages.manage',
+  'appointments.report.read',
+  'payments.list.read',
 ];
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -125,7 +134,7 @@ export class DemoAccountsService implements OnModuleInit {
       } else if (!account) {
         await this.auth.register({
           email: spec.email,
-          password: spec.password,
+          password: spec.password.length >= 15 ? spec.password : `${spec.password}!`,
           phoneNumber: spec.phoneNumber,
           role: spec.role as AccountRole,
           firstName: spec.firstName,
@@ -249,6 +258,7 @@ export class DemoAccountsService implements OnModuleInit {
         fullName: `${spec.firstName} ${spec.lastName}`.trim(),
         mode: spec.mode,
         documentNumber: spec.documentNumber,
+        specialty: spec.specialty,
       }, { 'x-role': 'SYSTEM' });
       await this.postJson(this.subscriptionsUrl('/internal/demo/subscription'), {
         subscriberType: 'DOCTOR',
@@ -257,6 +267,14 @@ export class DemoAccountsService implements OnModuleInit {
       }, this.subscriptionHeaders()).catch((error) => {
         this.logger.warn(
           `Plan demo de ${spec.email} pendiente: ${error instanceof Error ? error.message : error}`,
+        );
+      });
+      await this.postJson(this.invoicingUrl('/integration/internal/demo/reset'), {
+        issuerType: 'DOCTOR',
+        issuerId: account.doctorId,
+      }, { 'x-role': 'SYSTEM' }).catch((error) => {
+        this.logger.warn(
+          `Facturacion demo de ${spec.email} pendiente: ${error instanceof Error ? error.message : error}`,
         );
       });
       if (spec.mode === 'READY') {
@@ -408,13 +426,17 @@ export class DemoAccountsService implements OnModuleInit {
         status: CollaboratorStatus.ACTIVE,
       },
     });
+    const permissionKeys = spec.staffRole === 'SECRETARY'
+      ? SECRETARY_PERMISSION_KEYS
+      : COLLABORATOR_PERMISSION_KEYS;
     const permissions = await this.prisma.permission.findMany({
-      where: { key: { in: COLLABORATOR_PERMISSION_KEYS } },
+      where: { key: { in: permissionKeys } },
       select: { id: true },
     });
-    if (permissions.length < COLLABORATOR_PERMISSION_KEYS.length) {
+    if (permissions.length < permissionKeys.length) {
       throw new Error('El catalogo de permisos de colaborador todavia no esta listo');
     }
+    await this.prisma.collaboratorPermission.deleteMany({ where: { collaboratorId: collaborator.id } });
     await this.prisma.collaboratorPermission.createMany({
       data: permissions.map((permission) => ({
         collaboratorId: collaborator.id,
@@ -430,6 +452,59 @@ export class DemoAccountsService implements OnModuleInit {
         skipDuplicates: true,
       });
     }
+    await this.ensureDemoInvite({
+      doctorId: host.doctorId,
+      email: spec.email,
+      status: InviteStatus.ACCEPTED,
+      permissionKeys,
+      agendaIds,
+    });
+    if (spec.staffRole === 'SECRETARY') {
+      await this.ensureDemoInvite({
+        doctorId: host.doctorId,
+        email: 'invitacion.pendiente@demo.meudoc.co',
+        status: InviteStatus.PENDING,
+        permissionKeys: SECRETARY_PERMISSION_KEYS,
+        agendaIds,
+      });
+    }
+  }
+
+  private async ensureDemoInvite(input: {
+    doctorId: string;
+    email: string;
+    status: InviteStatus;
+    permissionKeys: string[];
+    agendaIds: string[];
+  }) {
+    const existing = await this.prisma.collaboratorInvite.findFirst({
+      where: { doctorId: input.doctorId, email: input.email },
+      orderBy: { createdAt: 'desc' },
+      select: { id: true },
+    });
+    if (existing) return;
+    const permissions = await this.prisma.permission.findMany({
+      where: { key: { in: input.permissionKeys } },
+      select: { id: true },
+    });
+    const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+    await this.prisma.collaboratorInvite.create({
+      data: {
+        doctorId: input.doctorId,
+        email: input.email,
+        tokenHash: createHash('sha256').update(randomBytes(32)).digest('hex'),
+        expiresAt,
+        status: input.status,
+        deliveryStatus: CollaboratorInviteDeliveryStatus.SENT,
+        lastDeliveryAttemptAt: new Date(),
+        permissions: {
+          create: permissions.map((permission) => ({ permissionId: permission.id })),
+        },
+        agendas: {
+          create: input.agendaIds.map((agendaId) => ({ agendaId })),
+        },
+      },
+    });
   }
 
   private async hostAccount(spec: DemoAccountSpec) {
@@ -473,6 +548,11 @@ export class DemoAccountsService implements OnModuleInit {
 
   private employersUrl(path: string) {
     const base = this.config.get<string>('EMPLOYERS_BASE_URL') ?? 'http://employers-service:3041/employersms';
+    return `${base.replace(/\/$/, '')}${path}`;
+  }
+
+  private invoicingUrl(path: string) {
+    const base = this.config.get<string>('INVOICING_INTERNAL_BASE_URL') ?? 'http://invoicing-service:3040/invoicingms';
     return `${base.replace(/\/$/, '')}${path}`;
   }
 

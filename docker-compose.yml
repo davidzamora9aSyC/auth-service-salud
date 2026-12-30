@@ -39,6 +39,7 @@ services:
       PAYMENTS_INTERNAL_BASE_URL: http://payments-service:3014/paymentsms
       SUBSCRIPTIONS_INTERNAL_BASE_URL: http://subscriptions-service:3013/subscriptionsms
       SUBSCRIPTIONS_INTERNAL_API_KEY: ""
+      INVOICING_INTERNAL_BASE_URL: http://invoicing-service:3040/invoicingms
     ports:
       - "3000:3000"
     volumes:
@@ -157,6 +158,8 @@ services:
       SUBSCRIPTIONS_BASE_URL: http://subscriptions-service:3013/subscriptionsms
       SUBSCRIPTIONS_INTERNAL_API_KEY: ""
       ANALYTICS_BASE_URL: http://analytics-service:3015/analyticsms
+      AUTH_INTERNAL_BASE_URL: http://auth-service:3000/authms
+      AUTH_INTERNAL_API_KEY: local-internal-auth
     ports:
       - "3009:3009"
     depends_on:
@@ -756,6 +759,10 @@ services:
       DATABASE_URL: postgresql://meusalud_auth:meusalud_auth@db:5432/meusalud_auth?schema=consents
       RABBITMQ_URL: amqp://app:app_pass_123@host.docker.internal:5673/
       RABBITMQ_EXCHANGE_CONSENTS: consents.events
+      AUTH_INTERNAL_BASE_URL: http://auth-service:3000/authms
+      COMMUNICATION_INTERNAL_BASE_URL: http://communication-service:3006/communicationms
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:-dev-internal-employers-token}
+      TREATMENT_CONSENT_DEMO_CODE: "true"
     ports:
       - "3018:3018"
     depends_on:
