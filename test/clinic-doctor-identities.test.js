@@ -51,6 +51,7 @@ test('login de medico y JWT usan el perfil y el acceso aunque Account.doctorId s
     accountProductAccess: { findMany: async () => [access] },
     refreshToken: { create: async () => ({}) },
   };
+  service.demoAccounts = { acceptPassword: async () => false, prepareLogin: async () => account };
   service.recordLoginHistory = async () => {};
   const result = await service.login({ email: account.email, password, role: 'DOCTOR' });
   const claims = jwt.decode(result.accessToken);

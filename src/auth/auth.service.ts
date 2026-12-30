@@ -661,26 +661,7 @@ export class AuthService {
       await this.recordIdentityReuse(account, normalizedEmail, normalizedPhone);
     }
 
-    const productAccess = await this.prisma.accountProductAccess.upsert({
-      where: {
-        accountId_product_role: {
-          accountId: account.id,
-          product: ProductCode.MEURED,
-          role: dto.role,
-        },
-      },
-      create: {
-        accountId: account.id,
-        product: ProductCode.MEURED,
-        role: dto.role,
-        subjectId: randomUUID(),
-        status: ProductAccessStatus.ACTIVE,
-      },
-      update: {
-        status: ProductAccessStatus.ACTIVE,
-      },
-    });
-
+    const productAccess = await this.activateMeuredAccess(account.id, dto.role);
     const availableProductAccess = await this.getAvailableProductAccess(account.id);
     if (account.twoFactorEnabled) {
       return this.buildTwoFactorRequiredResponse(account, {
@@ -1006,25 +987,7 @@ export class AuthService {
     if (!role) {
       throw new BadRequestException('Esta sesion no puede abrir MeuRed');
     }
-    const productAccess = existing ?? await this.prisma.accountProductAccess.upsert({
-      where: {
-        accountId_product_role: {
-          accountId: account.id,
-          product: ProductCode.MEURED,
-          role,
-        },
-      },
-      create: {
-        accountId: account.id,
-        product: ProductCode.MEURED,
-        role,
-        subjectId: randomUUID(),
-        status: ProductAccessStatus.ACTIVE,
-      },
-      update: {
-        status: ProductAccessStatus.ACTIVE,
-      },
-    });
+    const productAccess = existing ?? await this.activateMeuredAccess(account.id, role);
     const availableProductAccess = await this.getAvailableProductAccess(account.id);
     const tokens = await this.issueTokens(account, {
       sessionRole: account.role,
@@ -1035,6 +998,21 @@ export class AuthService {
       ...tokens,
       availableProductAccess,
     };
+  }
+
+  private async activateMeuredAccess(accountId: string, role: ProductRole) {
+    const identity = { accountId, product: ProductCode.MEURED, role };
+    await this.prisma.accountProductAccess.updateMany({
+      where: { ...identity, status: ProductAccessStatus.PENDING },
+      data: { status: ProductAccessStatus.ACTIVE },
+    });
+    const access = await this.prisma.accountProductAccess.upsert({
+      where: { accountId_product_role: identity },
+      create: { ...identity, subjectId: randomUUID(), status: ProductAccessStatus.ACTIVE },
+      update: {},
+    });
+    this.assertActiveProductAccessStatus(access.status);
+    return access;
   }
 
   private resolveDashboardMeuredRole(account: Account): ProductRole | null {

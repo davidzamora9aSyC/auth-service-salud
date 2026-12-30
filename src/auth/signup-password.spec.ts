@@ -55,6 +55,7 @@ describe('signup password policy', () => {
     const addRoleToAccount = jest.fn().mockResolvedValue({ accessToken: 'role-token' });
     const service: AuthService = Object.assign(Object.create(AuthService.prototype), {
       prisma: { account: { findUnique: jest.fn().mockResolvedValue(account) } },
+      demoAccounts: { acceptPassword: async () => false, prepareLogin: async () => account },
       resolveSessionRole: jest.fn().mockResolvedValue(AccountRole.PATIENT),
       getAvailableRoles: jest.fn().mockResolvedValue([AccountRole.PATIENT]),
       getAvailableProductAccess: jest.fn().mockResolvedValue([]),
